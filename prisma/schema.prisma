@@ -1,0 +1,204 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SkillLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum MatchStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum ActivityStatus {
+  UPCOMING
+  LIVE
+  COMPLETED
+  CANCELED
+}
+
+enum ParticipationStatus {
+  GOING
+  WAITLIST
+  CHECKED_IN
+  NO_SHOW
+}
+
+model User {
+  id               String             @id @default(cuid())
+  name             String?
+  email            String?            @unique
+  image            String?
+  passwordHash     String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  profile          Profile?
+  sentMatches      Match[]            @relation("MatchRequester")
+  receivedMatches  Match[]            @relation("MatchReceiver")
+  createdActivities Activity[]        @relation("ActivityCreator")
+  participations   Participation[]
+  messages         Message[]
+  reviewsGiven     Review[]           @relation("ReviewAuthor")
+  reviewsReceived  Review[]           @relation("ReviewTarget")
+  reputation       ReputationScore?
+  notifications    Notification[]
+
+  @@index([createdAt])
+}
+
+model Profile {
+  id                    String     @id @default(cuid())
+  userId                 String     @unique
+  bio                    String?
+  latitude               Float?
+  longitude              Float?
+  city                   String?
+  radiusKm               Int        @default(15)
+  skillLevel             SkillLevel @default(BEGINNER)
+  workoutIntensity       Int        @default(5)
+  personalityTags        String[]
+  goals                  String[]
+  availability           Json
+  verified               Boolean    @default(false)
+  reliabilityScore       Int        @default(100)
+  streakDays             Int        @default(0)
+  xp                     Int        @default(0)
+  level                  Int        @default(1)
+  user                   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interests              Interest[]
+
+  @@index([city])
+  @@index([latitude, longitude])
+}
+
+model Interest {
+  id        String   @id @default(cuid())
+  profileId String
+  name      String
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, name])
+  @@index([name])
+}
+
+model Match {
+  id                 String      @id @default(cuid())
+  requesterId        String
+  receiverId         String
+  requesterInterest  Boolean     @default(false)
+  receiverInterest   Boolean     @default(false)
+  compatibilityScore Int
+  status             MatchStatus @default(PENDING)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  requester          User        @relation("MatchRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  receiver           User        @relation("MatchReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, receiverId])
+  @@index([status, compatibilityScore])
+}
+
+model Activity {
+  id               String         @id @default(cuid())
+  title            String
+  description      String
+  sport            String
+  startsAt         DateTime
+  endsAt           DateTime
+  latitude         Float
+  longitude        Float
+  locationName     String
+  maxParticipants  Int
+  skillLevel       SkillLevel
+  status           ActivityStatus @default(UPCOMING)
+  isPublic         Boolean        @default(true)
+  creatorId        String
+  chatRoomId       String         @unique
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  creator          User           @relation("ActivityCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  participants     Participation[]
+  messages         Message[]
+
+  @@index([startsAt, status])
+  @@index([latitude, longitude])
+}
+
+model Participation {
+  id          String              @id @default(cuid())
+  userId      String
+  activityId  String
+  status      ParticipationStatus @default(GOING)
+  checkedInAt DateTime?
+  createdAt   DateTime            @default(now())
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activity    Activity            @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, activityId])
+  @@index([activityId, status])
+}
+
+model Message {
+  id            String   @id @default(cuid())
+  senderId      String
+  activityId    String?
+  recipientId   String?
+  content       String
+  emojiReaction String?
+  onMyWay       Boolean  @default(false)
+  readAt        DateTime?
+  createdAt     DateTime @default(now())
+  sender        User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  activity      Activity? @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([activityId, createdAt])
+  @@index([recipientId, createdAt])
+}
+
+model Review {
+  id            String   @id @default(cuid())
+  authorId      String
+  targetUserId  String
+  activityId    String
+  score         Int
+  comment       String?
+  createdAt     DateTime @default(now())
+  author        User     @relation("ReviewAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  targetUser    User     @relation("ReviewTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  @@index([targetUserId, createdAt])
+}
+
+model ReputationScore {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  attendanceRate    Float    @default(1)
+  reviewAverage     Float    @default(5)
+  noShowCount       Int      @default(0)
+  reportCount       Int      @default(0)
+  reliabilityPoints Int      @default(100)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  type        String
+  title       String
+  body        String
+  read        Boolean  @default(false)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read, createdAt])
+}
